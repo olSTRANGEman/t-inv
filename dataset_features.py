@@ -385,7 +385,7 @@ def build_ml_dataset():
         .alias("can_trade")
     )
 
-    y_long, y_short, end_idx_l, end_idx_s = compute_triple_barrier_numba(
+    y_long, y_short, end_idx_l, end_idx_s, ret_l, ret_s = compute_triple_barrier_numba(
         close=df["imoexf_close"].to_numpy(),
         high=df["imoexf_high"].to_numpy(),
         low=df["imoexf_low"].to_numpy(),
@@ -411,6 +411,8 @@ def build_ml_dataset():
         pl.Series("target_short", y_short),
         pl.Series("t_end_long_utc", t_end_long),
         pl.Series("t_end_short_utc", t_end_short),
+        pl.Series("realized_ret_long", ret_l),
+        pl.Series("realized_ret_short", ret_s),
     ])
 
     ml_df = df.filter(pl.col("can_trade") == 1)
