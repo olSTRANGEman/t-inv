@@ -373,6 +373,7 @@ def run_pipeline_for_side(side: str):
 
     # Финальная модель на всем Dev -> слепая проверка на Holdout Test с теми же порогами из OOF
     final_iters = max(100, int(median_iter * 1.1))
+    print(best_params)
     final_model = CatBoostClassifier(**build_catboost_params(fixed_params={**best_params, "iterations": final_iters}))
     final_model.fit(Pool(X[dev_idx], y[dev_idx]), verbose=False)
 

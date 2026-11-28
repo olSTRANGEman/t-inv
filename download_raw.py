@@ -399,6 +399,6 @@ def download_moexalgo_data():
 
 
 if __name__ == "__main__":
-    # download_tinvest_data()
+    download_tinvest_data()
     download_moexalgo_data()
     tqdm.write("Выгрузка завершена.")
