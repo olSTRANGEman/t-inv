@@ -183,14 +183,28 @@ def build_features(df: pl.DataFrame) -> pl.DataFrame:
         (pl.col("imoexf_clv_1") * pl.col("imoexf_rvol_30")).alias("imoexf_signed_rvol_30")
     )
 
+    # 6b. Отклонение от скользящего VWAP на окнах 30 и 60 минут
+    pv = pl.col("imoexf_close") * vol_float
+    vwap_exprs = []
+    for w in [30, 60]:
+        vw = rolling_within_day(pv.rolling_sum(w).over("trade_date"), w) / (
+            rolling_within_day(vol_float.rolling_sum(w).over("trade_date"), w) + eps
+        )
+        vwap_exprs.append(((pl.col("imoexf_close") - vw) / (vw + eps)).alias(f"imoexf_vwap_dev_{w}"))
+    df = df.with_columns(vwap_exprs)
+
     # 7. Арбитражный базис (IMOEXF vs спот IMOEX)
     if "basis_rel" in df.columns and "spot_close" in df.columns:
         basis_mean_60 = rolling_within_day(pl.col("basis_rel").rolling_mean(60).over("trade_date"), 60)
         basis_std_60 = rolling_within_day(pl.col("basis_rel").rolling_std(60).over("trade_date"), 60)
+        basis_mean_15 = rolling_within_day(pl.col("basis_rel").rolling_mean(15).over("trade_date"), 15)
+        basis_std_15 = rolling_within_day(pl.col("basis_rel").rolling_std(15).over("trade_date"), 15)
 
         df = df.with_columns([
             ((pl.col("basis_rel") - basis_mean_60) / (basis_std_60 + eps)).alias("basis_zscore_60"),
+            ((pl.col("basis_rel") - basis_mean_15) / (basis_std_15 + eps)).alias("basis_zscore_15"),
             (pl.col("basis_rel") - pl.col("basis_rel").shift(5).over("trade_date")).alias("basis_diff_5"),
+            (pl.col("basis_rel") - pl.col("basis_rel").shift(15).over("trade_date")).alias("basis_diff_15"),
             (
                 (pl.col("spot_close") / pl.col("spot_close").shift(3).over("trade_date")).log()
                 - pl.col("imoexf_ret_3")
@@ -250,6 +264,10 @@ def build_features(df: pl.DataFrame) -> pl.DataFrame:
                 )
     if macro_exprs:
         df = df.with_columns(macro_exprs)
+    if "basket_ret_5" in df.columns and "usdrubf_ret_5" in df.columns:
+        df = df.with_columns(
+            (pl.col("basket_ret_5") - pl.col("usdrubf_ret_5")).alias("basket_vs_usdrubf_5")
+        )
 
     # 10. Циклическое время внутри дня и день недели
     day_angle = 2.0 * np.pi * pl.col("mins_of_day_msk").cast(pl.Float64) / 1440.0
